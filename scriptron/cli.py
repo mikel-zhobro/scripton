@@ -41,7 +41,7 @@ def main():
 Examples:
   scriptron script.sh --interval 10m
   scriptron script.py arg1 arg2 --interval 30s
-  scriptron ~/scripts/backup.sh --interval 1h
+  scriptron ~/scripts/backup.sh --interval 1h --log-file ~/logs/backup.log
 
 Interval format:
   s - seconds (e.g., 30s)
@@ -83,6 +83,13 @@ TUI Controls:
         help="Working directory for script execution (default: script's directory)"
     )
 
+    parser.add_argument(
+        "--log-file", "-l",
+        type=str,
+        default="./scriptron.log",
+        help="Path to log file for recording execution results and errors"
+    )
+
     args = parser.parse_args()
 
     # Validate script path
@@ -111,12 +118,18 @@ TUI Controls:
     else:
         work_dir = script_path.parent
 
+    # Resolve log file path if provided
+    log_file = None
+    if args.log_file:
+        log_file = str(Path(args.log_file).expanduser().resolve())
+
     # Create scheduler and TUI
     scheduler = ScriptScheduler(
         script_path=str(script_path),
         script_args=args.args,
         interval_seconds=interval_seconds,
-        work_dir=str(work_dir)
+        work_dir=str(work_dir),
+        log_file=log_file
     )
 
     tui = SchedulerTUI(scheduler)

@@ -4,6 +4,7 @@ import subprocess
 import threading
 import time
 from datetime import datetime
+from pathlib import Path
 from typing import Optional, Callable, List
 
 
@@ -24,11 +25,12 @@ class ScriptScheduler:
     """Manages periodic execution of a script."""
 
     def __init__(self, script_path: str, script_args: List[str],
-                 interval_seconds: int, work_dir: str):
+                 interval_seconds: int, work_dir: str, log_file: Optional[str] = None):
         self.script_path = script_path
         self.script_args = script_args
         self.interval_seconds = interval_seconds
         self.work_dir = work_dir
+        self.log_file = log_file
 
         # State
         self.running = False
@@ -163,9 +165,17 @@ class ScriptScheduler:
                 if exec_result.success:
                     self.success_count += 1
                     self._log(f"✓ Execution completed successfully in {duration:.2f}s")
+                    self._log_to_file(f"SUCCESS: {self.script_path} {' '.join(self.script_args)} (duration: {duration:.2f}s)")
+                    if result.stdout:
+                        self._log_to_file(f"STDOUT:\n{result.stdout}")
                 else:
                     self.failure_count += 1
                     self._log(f"✗ Execution failed with code {result.returncode} in {duration:.2f}s")
+                    self._log_to_file(f"ERROR: {self.script_path} {' '.join(self.script_args)} failed with code {result.returncode} (duration: {duration:.2f}s)")
+                    if result.stderr:
+                        self._log_to_file(f"STDERR:\n{result.stderr}")
+                    if result.stdout:
+                        self._log_to_file(f"STDOUT:\n{result.stdout}")
 
             if self.on_execution_complete:
                 self.on_execution_complete(exec_result)
@@ -185,6 +195,7 @@ class ScriptScheduler:
                 self.failure_count += 1
 
             self._log(f"✗ Execution error: {e}")
+            self._log_to_file(f"EXCEPTION: {self.script_path} {' '.join(self.script_args)} - {str(e)}")
 
             if self.on_execution_complete:
                 self.on_execution_complete(exec_result)
@@ -193,6 +204,17 @@ class ScriptScheduler:
         """Send log message to callback."""
         if self.on_log:
             self.on_log(message)
+
+    def _log_to_file(self, message: str):
+        """Write log message to file."""
+        if self.log_file:
+            try:
+                timestamp = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+                with open(self.log_file, 'a', encoding='utf-8') as f:
+                    f.write(f"[{timestamp}] {message}\n")
+            except Exception as e:
+                # If we can't write to log file, just continue
+                pass
 
     def get_stats(self):
         """Get current statistics."""
